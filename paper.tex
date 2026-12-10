@@ -1,0 +1,759 @@
+\PassOptionsToPackage{expansion=false,protrusion=false,tracking=false,kerning=false,spacing=false}{microtype}
+\documentclass[sigconf,screen,nonacm]{acmart}
+
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{placeins}
+\let\Bbbk\relax
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage{xurl}
+\usepackage{xcolor}
+
+\setlist{nosep}
+\setlist[itemize]{leftmargin=1.2em}
+\setlist[enumerate]{leftmargin=1.6em,labelsep=0.4em,itemindent=0pt}
+
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+
+\sloppy
+\setlength{\emergencystretch}{3.5em}
+\tolerance=2500
+\hbadness=10000
+\newcommand{\secref}[1]{Sec.~\ref{#1}}
+
+\AtBeginDocument{\microtypesetup{activate=false}}
+\AtBeginDocument{%
+  \setlength{\abovedisplayskip}{4pt plus 1pt minus 1pt}%
+  \setlength{\belowdisplayskip}{4pt plus 1pt minus 1pt}%
+}
+
+\makeatletter
+\AtEndPreamble{%
+  \theoremstyle{acmdefinition}%
+  \@ifundefined{assumption}{\newtheorem{assumption}[theorem]{Assumption}}{}%
+  \@ifundefined{remark}{\newtheorem{remark}[theorem]{Remark}}{}%
+}
+\makeatother
+
+\title{Batch, Cached, and Priority Pricing as Peak-Load Pricing:\\
+Are the Discounts on Large Language Model APIs Efficient?}
+
+\author{Parag Paul}
+\email{parag@rigai.co}
+\affiliation{%
+  \institution{RigAi / Token Economics}
+  \city{Seattle}
+  \country{USA}
+}
+
+\renewcommand{\shortauthors}{Paul}
+
+\acmConference[Working Paper]{Token Economics}{December 2026}{Seattle, USA}
+\acmYear{2026}
+\setcopyright{none}
+\acmISBN{}
+\acmDOI{}
+
+\begin{abstract}
+Every major large language model (LLM) API now sells the same model at several prices:
+a discounted asynchronous ``batch'' tier, discounted ``flex'' or ``background'' tiers with looser
+latency guarantees, a premium ``priority'' or ``fast'' tier, and steep discounts on prompt tokens
+served from a cache, offset by premiums to write the cache. One provider, DeepSeek, posts an
+explicit time-of-day tariff with off-peak prices at half of peak. We argue that this menu is the
+inference-market analogue of classical peak-load pricing for electricity. GPU capacity is a fixed,
+non-storable input with a large capacity cost and a small operating cost, demand has a
+pronounced diurnal and stochastic peak, batch work is deferrable load, flex service is interruptible
+service, and prompt caching is a storage technology that substitutes memory capacity for
+compute capacity. We build a Boiteux--Steiner model with deferrable demand and a Chao--Wilson
+priority extension, and show that every non-cache tier is priced efficiently when its per-token
+price equals operating cost plus the expected shadow price of capacity conditional on being
+served. This yields a sharp test: a 50\% batch discount is efficient only if the off-peak shadow
+price of capacity equals half the standard price minus operating cost. If off-peak GPUs were
+idle, the efficient batch price would be close to energy cost and observed discounts would be
+too small, so efficiency hinges on the opportunity cost of off-peak compute, which for frontier
+labs is largely their own training and evaluation workload. We derive analogous conditions for
+cache write premiums and read discounts, show that posted cache prices imply a storage price
+per token-hour that falls sharply with cache lifetime, and use an illustrative calibration to show
+that a published menu of delay discounts (30\%, 40\%, 50\% for 2, 8, and 24 hour windows) is too
+steep at short horizons to be explained by diurnal load shifting alone. We close with alternative
+explanations (second-degree price discrimination, damaged goods, Ramsey pricing of training
+fixed costs) and an empirical agenda to discriminate between them.
+\end{abstract}
+
+\keywords{peak-load pricing, priority service, interruptible service, price discrimination, large
+language models, cloud computing, prompt caching.
+JEL: D42, D47, L11, L86, L94}
+
+\begin{document}
+
+\settopmatter{printfolios=true}
+
+\section{Introduction}
+\label{sec:intro}
+
+LLM inference is sold by the token, and the token is no longer a single product. On 6 December
+2026, a developer buying one million input tokens from OpenAI's gpt-6.2-sol could pay \$2.00 for
+immediate service, \$1.40 if the request may finish within two hours, \$1.20 within eight hours, \$1.00
+within 24 hours through the Batch API, \$4.00 for the ``Fast'' tier, and only \$0.10 for tokens served
+from a prompt cache, after paying \$2.50 or \$5.00 to write that cache with a 30 minute or 12 hour
+lifetime~\cite{openai2026b}.\footnote{Provider prices were read from public pricing pages on
+6 December 2026 (Pacific time). Calibration parameters below are assumed for illustration and are
+not estimates.}
+Anthropic, Google, xAI, and AWS Bedrock post structurally similar
+menus~\cite{anthropic2026,google2026b,xai2026,aws2026}, and DeepSeek
+charges exactly half price outside a seven hour weekday peak window~\cite{deepseek2026}.
+
+These menus look like price discrimination, and they may be. But they also look exactly like
+what an economist would prescribe for a capital-intensive, non-storable service with fluctuating
+demand: the peak-load pricing problem solved by Boiteux~\cite{boiteux1960}, Steiner~\cite{steiner1957},
+and Williamson~\cite{williamson1966}, extended to stochastic demand by Brown and
+Johnson~\cite{brown1969} and Visscher~\cite{visscher1973}, to diverse technologies by Crew and
+Kleindorfer~\cite{crew1976}, to storage by Gravelle~\cite{gravelle1976}, and to priority
+and interruptible service by Chao and Wilson~\cite{chao1987} and Wilson~\cite{wilson1989}.
+GPU clusters are the generators. Their capital and lease costs dwarf the energy cost of producing
+an additional token, capacity must be sized for peak demand, and unused GPU-seconds cannot be
+stored. Batch jobs are deferrable load, flex service is interruptible load, and a prompt cache stores
+intermediate work (the attention key-value state) so that it need not be regenerated.
+
+This paper asks a simple question: are the observed discounts efficient, in the sense of being
+consistent with marginal operating cost plus an appropriately allocated shadow price of capacity?
+Answering it requires three steps. First, we map the inference market into a peak-load model with
+deferrable demand, priority classes, and a cache (\secref{sec:model}). Second, we derive efficiency
+conditions that relate each tier's price to observable or estimable cost objects
+(\secref{sec:efficiency}). Third, we confront those conditions with posted prices and an illustrative
+calibration, and lay out what data would settle the question
+(\secref{sec:calibration} and~\secref{sec:agenda}).
+
+\paragraph{Main results.}
+(i)~\emph{A single sufficient statistic.}
+In the first-best, every tier other than caching is priced at operating cost $b$ plus the expected
+shadow price of capacity $\mu$ conditional on the states (times, congestion levels) in which that
+tier is served (Propositions~\ref{prop:steinerv} and~\ref{prop:schedule}).
+Batch, flex, background, and priority tiers are therefore all points on one schedule, and their
+posted price ratios reveal ratios of conditional expectations of $\mu$.
+(ii)~\emph{The batch test.}
+Under Proposition~\ref{prop:steinerv}, an observed batch discount $d$ relative to a standard price
+$p_S$ implies an off-peak shadow price $\hat\lambda = (1-d)p_S - b$.
+With $d = 0.5$ and energy a small share of cost, $\hat\lambda$ is large and positive. That is efficient
+only if off-peak capacity is genuinely scarce. If off-peak GPUs were idle (the classic ``firm peak''
+case) the efficient batch price would be close to $b$, and the 50\% discount would be too small, not
+too large. The efficiency question therefore turns on the opportunity cost of off-peak compute,
+which for vertically integrated labs is the marginal value of their own training, reinforcement
+learning, and evaluation workloads. In this sense the provider is its own largest interruptible
+customer.
+(iii)~\emph{Time of day.}
+DeepSeek's 2:1 peak to off-peak ratio is inconsistent with a firm-peak Steiner solution unless
+capacity cost is a trivially small share of total cost; it is consistent with a ``shifting peak'' in
+which off-peak hours are also capacity constrained, which is plausible because DeepSeek's
+off-peak hours coincide with the North American business day.
+(iv)~\emph{Caching as storage.}
+Cache write premiums are prices for memory occupancy. Posted prices imply a storage price per
+token-hour, as a multiple of the base input price, of 3.0 (Anthropic, 5 minute TTL), 1.0
+(Anthropic, 1 hour), 0.5 (OpenAI, 30 minutes), 0.125 (OpenAI, 12 hours), and 0.67 (Google's
+explicit storage fee for Gemini 3.8 Flash). The steep decline in the per-hour price with TTL is
+consistent with a memory hierarchy (HBM, host DRAM, SSD) but also with quantity discounting,
+and the flat read price across TTLs is inconsistent with cost-reflective pricing of refresh-on-hit
+occupancy.
+(v)~\emph{The price of delay.}
+OpenAI's menu of 30\%, 40\%, and 50\% discounts for 2, 8, and 24 hour windows is steeper
+at short horizons than any diurnal-only peak-load model we calibrate, and flatter at long horizons
+than a model dominated by minute-scale stochastic congestion. Diurnal shifting and stochastic
+(Chao--Wilson) congestion are both needed, or the short-window discount contains a screening
+component.
+
+\paragraph{Contribution.}
+We are not aware of prior work that does all of the following:
+(a) treats the full LLM API tier menu as a peak-load and priority-service pricing problem,
+(b) derives testable efficiency conditions for batch, flex, priority, and cache prices from a single
+model, and
+(c) assembles a dated, sourced cross-provider dataset of tier multipliers.
+Recent economics of LLMs studies token allocation and pricing of model quality~\cite{bergemann2025}
+and documents market structure and price dispersion~\cite{demirer2025}; neither focuses on
+intertemporal capacity pricing. The systems literature studies the cost side in
+detail~\cite{pope2022,kwon2023,zheng2023,agrawal2024,zhong2024} but not pricing.
+\emph{Limitations: literature positioning remains provisional pending a fuller systematic search.}
+
+\section{Institutional background}
+\label{sec:institutional}
+
+\subsection{How inference capacity works}
+\label{sec:capacity}
+
+Serving a request has two phases. Prefill processes all input tokens in parallel and is largely
+compute-bound. Decode generates output tokens one at a time and is largely memory-bandwidth-
+bound, because each step reads the model weights and the growing key-value (KV) cache of every
+sequence in the batch~\cite{pope2022}. Throughput per GPU rises with batch size, while
+per-request latency also rises with batch size, which creates a throughput--latency frontier that
+schedulers trade off~\cite{agrawal2024,zhong2024}. KV-cache memory is a second binding resource:
+PagedAttention-style allocation exists precisely because HBM capacity limits
+concurrency~\cite{kwon2023}. Prefix caching (for example, RadixAttention in SGLang~\cite{zheng2023})
+keeps the KV state of a shared prompt prefix so that later requests skip its prefill.
+
+Three consequences matter for pricing. First, the marginal operating cost of a token (energy and a
+small amount of wear) is small relative to the amortized cost of the GPU and data center. Second,
+latency guarantees consume capacity: serving at small batch sizes lowers tokens per GPU-second.
+Third, caching trades memory occupancy for compute.
+
+\subsection{The tier menu}
+\label{sec:tiers}
+
+Table~\ref{tab:tiers} summarizes the tiers posted by six sellers on 6 December 2026. Multipliers are
+relative to the same model's standard rate.
+
+Four regularities stand out.
+(1)~The 50\% deferral discount is nearly universal (OpenAI, Anthropic, Google, Bedrock), with xAI
+an outlier at 20\%.
+(2)~Premium tiers cluster at $1.75\times$ to $2\times$.
+(3)~Cache reads are discounted 75\% to 98\%, with the deepest discounts on the newest models,
+while cache writes carry 25\% to 150\% premiums that rise with lifetime.
+(4)~Apart from DeepSeek, no seller varies the standard interactive price by time of day. In
+electricity language, sellers offer a flat retail tariff plus optional deferrable and interruptible
+contracts, the configuration studied by Borenstein and Holland~\cite{borenstein2003} and
+Borenstein~\cite{borenstein2005}.
+
+\begin{table*}[t]
+\centering
+\caption{LLM API tier multipliers relative to standard pricing (accessed 6 December 2026).}
+\label{tab:tiers}
+\begin{tabular}{@{}llp{0.42\textwidth}@{}}
+\toprule
+Provider & Tier / Multiplier & Notes (example model, window or TTL) \\
+\midrule
+OpenAI & Batch $0.50$ & completes within 24\,h~\cite{openai2026a} \\
+OpenAI & Background 2h / 8h $0.70$ / $0.60$ & eligible newer models \\
+OpenAI & Flex $0.50$ & being wound down, not added to new models \\
+OpenAI & Fast (ex Priority, 30 Jul 2026) $2.0$ & gpt-6.2-sol \$4.00 vs \$2.00 input \\
+OpenAI & Ultrafast $3.0$, rising to $6.0$ on 1 Mar 2027 & gpt-6.2 models \\
+OpenAI & Cached input / write 30m / write 12h $0.05$ / $1.25$ / $2.5$
+  & gpt-6.2-sol (\$0.10 / \$2.50 / \$5.00) \\
+Anthropic & Batch $0.50$ & stacks with cache multipliers \\
+Anthropic & Fast mode $2.0$ & up to $2.5\times$ output tokens/s; not with Batch \\
+Anthropic & Cache write 5m / 1h $1.25$ / $2.0$ & all models \\
+Anthropic & Cache hit (refreshes TTL) $0.10$ ($0.05$, $0.025$ on some)
+  & Sonnet 4.6 \$0.30 vs \$3.00 \\
+Google Gemini & Batch / Flex $0.50$ / $0.50$ & Flex: 1 to 15 min target, ``sheddable'' \\
+Google Gemini & Priority $1.75$ to $2.0$ & non-sheddable, downgrade to Standard \\
+Google Gemini & Cache read; storage $0.05$--$0.10$; \$/MTok-hour
+  & 3.8 Flash: \$0.075 read, \$0.50/MTok-h storage vs \$0.75 input \\
+xAI & Batch $0.80$ & 20\% off listed grok-4.x models \\
+xAI & Priority $2.0$ & billed only if served at priority \\
+xAI & Cached input $0.25$ & grok-4.7 \$0.50 vs \$2.00 \\
+DeepSeek & Off-peak (all token types) $0.50$
+  & peak 01:00--04:00 and 06:00--10:00 UTC weekdays \\
+DeepSeek & Cache hit $0.02$ & deepseek-flash \$0.006 vs \$0.30 (peak) \\
+AWS Bedrock & Priority / Flex / Batch $1.75$ / $0.50$ / $0.50$
+  & uniform across many third-party models \\
+\bottomrule
+\end{tabular}
+\begin{flushleft}\footnotesize
+Sources:~\cite{openai2026b,openai2026a,anthropic2026,google2026b,google2026a,xai2026,deepseek2026,aws2026}.
+Model names are as posted on those pages on the access date. Prices change frequently; Gemini 3.8 Flash
+prices double on 1 January 2027 per the same page.
+\end{flushleft}
+\end{table*}
+
+\section{Related literature}
+\label{sec:lit}
+
+\paragraph{Peak-load pricing.}
+Boiteux~\cite{boiteux1960} and Steiner~\cite{steiner1957} established that with fixed capacity cost
+$\beta$ and operating cost $b$, off-peak users pay $b$ and peak users pay $b+\beta$ when the peak is
+``firm,'' while a ``shifting peak'' requires both periods to share capacity cost.
+Williamson~\cite{williamson1966} provided the welfare foundation and unequal period durations,
+which matter here because LLM peaks are short. Panzar~\cite{panzar1976} gave a neoclassical
+production formulation, Crew and Kleindorfer~\cite{crew1976} extended the problem to diverse
+technologies (relevant for ``fast'' serving configurations), and Gravelle~\cite{gravelle1976} added
+storage (relevant for caching and for deferrable batch work). Crew and Kleindorfer~\cite{crew1986}
+and Crew et al.~\cite{crew1995} survey the field.
+
+\paragraph{Stochastic demand, rationing, and priority service.}
+Brown and Johnson~\cite{brown1969} and Visscher~\cite{visscher1973} showed that with stochastic
+demand efficient price and capacity depend on the rationing rule. Chao and Wilson~\cite{chao1987}
+showed that a menu of priority classes achieves efficient rationing, that the prices supporting
+efficient self-selection are expectations of spot prices for comparable service, and that a few
+classes capture most of the gains; Chao et al.~\cite{chao1988} study market structure and
+competition and Wilson~\cite{wilson1989} develops efficient and competitive rationing.
+Wilson~\cite{wilson1993} treats priority pricing as nonlinear pricing.
+
+\paragraph{Real-time pricing.}
+Borenstein and Holland~\cite{borenstein2003} and Borenstein~\cite{borenstein2005} quantify the
+inefficiency of time-invariant retail prices and the gains from real-time pricing; Joskow and
+Wolfram~\cite{joskow2012} discuss barriers to dynamic pricing. The LLM market, where almost all
+interactive demand faces flat prices, is a natural laboratory for these questions.
+
+\paragraph{Queueing and congestion pricing.}
+Naor~\cite{naor1969} showed that self-interested customers over-join queues and that a toll
+restores efficiency. Mendelson~\cite{mendelson1985} and Dewan and Mendelson~\cite{dewan1990}
+price computer services with delay costs, Mendelson and Whang~\cite{mendelson1990} derive
+incentive-compatible priority pricing for the $M/M/1$ queue, Af\`eche and Mendelson~\cite{afeche2004}
+study priority auctions, and Af\`eche~\cite{afeche2013} shows that a revenue-maximizing provider may
+add strategic delay to low-priority classes, a queueing version of damaged goods. In networking,
+MacKie-Mason and Varian~\cite{mackiemason1995} and Gibbens and Kelly~\cite{gibbens1999} develop
+congestion pricing. Cloud spot markets are the closest computing precedent; Agmon Ben-Yehuda
+et al.~\cite{agmon2013} argue that EC2 spot prices were not purely market-clearing.
+
+\paragraph{Price discrimination.}
+Tiered quality menus are the canonical setting for second-degree discrimination~\cite{mussa1978}.
+Deneckere and McAfee~\cite{deneckere1996} show that a firm may deliberately degrade a product, at
+no cost saving or even extra cost, to screen customers. A batch tier that delays work that could be
+served immediately would be a damaged good.
+
+\paragraph{Economics and systems of LLM inference.}
+Bergemann et al.~\cite{bergemann2025} model token allocation, fine-tuning, and optimal pricing of
+LLMs; Demirer et al.~\cite{demirer2025} document prices, entry, and elasticities using OpenRouter
+and Azure data. The cost side draws on Pope et al.~\cite{pope2022}, Kwon et al.~\cite{kwon2023},
+Zheng et al.~\cite{zheng2023}, Agrawal et al.~\cite{agrawal2024}, and Zhong et al.~\cite{zhong2024}.
+\emph{A fuller mapping to GPU capacity economics, data-center energy, and cloud pricing is left for
+revision.}
+
+\section{Model}
+\label{sec:model}
+
+\subsection{Environment}
+\label{sec:environment}
+
+A cycle (one day, or one week to capture weekends) is divided into periods $t = 1,\ldots,T$ with
+durations $w_t > 0$, $\sum_t w_t = 1$. The seller installs serving capacity $K$, measured in tokens
+per unit time at a reference batch configuration, at cost $\beta$ per unit of capacity per cycle
+(amortized GPU, networking, data center, and the fixed component of power). Each token served
+costs $b$ (energy and other variable cost). Capacity is non-storable.
+
+\begin{assumption}[Demand classes]
+\label{ass:demand}
+(a)~Interactive demand in period $t$ has gross surplus rate $U_t(x_t)$, strictly concave, with
+inverse demand $P_t(x_t) = U_t'(x_t)$. It must be served in period $t$.
+(b)~Deferrable (batch) demand has gross surplus $V(Q)$, strictly concave, for a volume $Q$ per
+cycle that may be served in any period within the cycle (the completion window equals the cycle).
+Let $y_t \ge 0$ denote the batch service rate in $t$, so $Q = \sum_t w_t y_t$.
+\end{assumption}
+
+The planner chooses $(x,y,K)$ to maximize
+\begin{equation}
+\label{eq:welfare}
+W = \sum_t w_t \bigl[U_t(x_t) - b\, x_t\bigr] + V(Q) - bQ - \beta K
+\quad\text{s.t.}\quad
+x_t + y_t \le K \ \forall t,\quad
+Q = \sum_t w_t y_t.
+\end{equation}
+
+\subsection{Deferrable load: a Steiner--Williamson characterization}
+\label{sec:steinerv}
+
+\begin{proposition}[Efficient interactive and batch prices]
+\label{prop:steinerv}
+Let $w_t\mu_t \ge 0$ be the multiplier on the capacity constraint in period $t$ and $\lambda$ the
+multiplier on the batch volume identity. At an interior optimum:
+\begin{enumerate}[label=(\roman*)]
+\item Interactive prices are $p_t = P_t(x_t) = b + \mu_t$.
+\item Capacity is chosen so that $\sum_t w_t\mu_t = \beta$: time-weighted shadow prices exactly
+recover capacity cost.
+\item The efficient batch price is $p_B = V'(Q) = b + \lambda$ with $\lambda = \min_t \mu_t$, and
+batch is served only in periods where $\mu_t = \lambda$.
+\item \emph{Firm peak:} if batch demand at price $b$ can be absorbed in periods where capacity is
+slack, then $\lambda = 0$, $p_B = b$, and peak periods $\mathcal{P}$ bear all capacity cost,
+$\sum_{t\in\mathcal{P}} w_t\mu_t = \beta$. With a single peak of duration $w_P$,
+$p_P = b + \beta/w_P$.
+\item \emph{Valley filling:} if batch is served in every period, then $\mu_t = \lambda = \beta$ for
+all $t$, the load is flat at $K$, and $p_B = p_t = b + \beta$: the efficient batch discount is zero.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+Form
+$\mathcal{L} = W + \sum_t w_t\mu_t(K - x_t - y_t) + \lambda\bigl(\sum_t w_t y_t - Q\bigr)$.
+The problem is concave with linear constraints, so KKT conditions are necessary and sufficient.
+Differentiating in $x_t$ gives~(i); in $K$ gives~(ii); in $Q$ gives $V'(Q) = b + \lambda$; in $y_t$
+gives $w_t(\lambda - \mu_t) \le 0$ with equality if $y_t > 0$. Hence $\lambda \le \mu_t$ for all $t$,
+with equality wherever batch is served; if $Q > 0$, $\lambda = \min_t \mu_t$, proving~(iii).
+In~(iv), slack periods have $\mu_t = 0$ by complementary slackness, so $\lambda = 0$, and~(ii)
+reduces to the sum over binding periods. In~(v), $y_t > 0$ for all $t$ forces $\mu_t = \lambda$
+for all $t$ and~(ii) gives $\lambda = \beta$.
+\end{proof}
+
+\begin{corollary}[Bounds on the efficient batch discount]
+\label{cor:discount}
+Define the time-averaged interactive price $\bar p = \sum_t w_t p_t = b + \beta$, which is also
+long-run marginal cost at full utilization. The efficient batch discount relative to $\bar p$ is
+\begin{equation*}
+d^{*} = 1 - \frac{b+\lambda}{b+\beta} = \frac{\beta-\lambda}{b+\beta}
+\in \Bigl[0,\ \frac{\beta}{b+\beta}\Bigr].
+\end{equation*}
+The upper bound is the capacity share of long-run marginal cost and is attained in the firm-peak
+case. If instead the seller charges a uniform standard price $p_S$, an observed discount $d$ is
+efficient if and only if the off-peak shadow price of capacity equals
+\begin{equation}
+\label{eq:batchtest}
+\hat\lambda = (1-d)\, p_S - b.
+\end{equation}
+\end{corollary}
+
+Equation~\eqref{eq:batchtest} is the paper's central test. It converts a posted discount into an
+implied off-peak shadow price that can be compared with independent measures of off-peak capacity
+value: off-peak utilization, spot GPU rental prices by hour, or the marginal value of a lab's
+internal compute.
+
+\begin{remark}[The provider as interruptible customer]
+\label{rem:internal}
+Frontier labs run training, reinforcement-learning rollouts, evaluations, and synthetic-data
+generation on overlapping fleets. If these internal workloads can absorb off-peak capacity, then
+$\lambda$ equals the marginal value of internal compute rather than zero, and the batch price
+$b+\lambda$ can be far above $b$ while remaining efficient. Under vertical integration, the
+efficient external batch price is pinned down by the seller's own research demand.
+\end{remark}
+
+\begin{remark}[Unequal durations and the DeepSeek tariff]
+\label{rem:deepseek}
+With one peak of duration $w_P$ and firm-peak conditions, Proposition~\ref{prop:steinerv}(iv)
+implies $p_P/p_O = 1 + \beta/(w_P b)$. DeepSeek's peak covers 7 hours on each of 5 weekdays, so
+$w_P = 35/168 \approx 0.21$ of a week~\cite{deepseek2026}. A posted ratio of 2 would require
+$\beta/b \approx 0.21$, that is, capacity cost about one fifth of operating cost, which is
+implausible for GPU serving. In the shifting-peak case both periods bind and
+$w_P\mu_P + (1-w_P)\mu_O = \beta$; with $p_P/p_O = 2$ this gives
+$\mu_O = (\beta - w_P b)/(1+w_P) > 0$. The posted tariff is therefore consistent with efficiency
+only if off-peak hours are also capacity-constrained, which is plausible because DeepSeek's
+off-peak hours (outside 09:00 to 12:00 and 14:00 to 18:00 Beijing time) include the North American
+working day.
+\end{remark}
+
+\subsection{Stochastic congestion and priority classes: a Chao--Wilson extension}
+\label{sec:priority}
+
+Let $\omega \in \Omega$ index states, combining time of day and random shocks to demand and to
+available capacity (node failures, maintenance, traffic bursts), with probability measure $\pi$.
+Let $\mu(\omega) \ge 0$ be the efficient spot shadow price of capacity, so the efficient spot price
+is $b + \mu(\omega)$. A service class $k$ is a contract that is served in a set of states
+$S_k \subseteq \Omega$, for example: priority (served almost always), standard (curtailed or
+delayed in the most congested states), flex (served only when spare capacity exists), and
+background or batch with window $\tau$ (served at the cheapest point within $\tau$ of arrival).
+
+\begin{proposition}[One schedule for all tiers]
+\label{prop:schedule}
+Under efficient rationing with self-selection, the price per served token of class $k$ is
+\begin{equation}
+\label{eq:schedule}
+p_k = b + \mathbb{E}\bigl[\mu(\omega) \mid \omega \in S_k\bigr].
+\end{equation}
+Consequently:
+(a)~tiers served in lower-$\mu$ states are cheaper,
+$p_{\mathrm{priority}} \ge p_{\mathrm{standard}} \ge p_{\mathrm{flex}}$;
+(b)~for a deferral contract that may be served at any time within $\tau$ of arrival $s$,
+\begin{equation*}
+p(\tau) = b + \mathbb{E}_s\Bigl[\min_{u\in[s,s+\tau]} \mu(u,\omega)\Bigr],
+\end{equation*}
+which is non-increasing in $\tau$ and, for $\tau$ equal to the cycle, reduces to the batch price of
+Proposition~\ref{prop:steinerv}.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+This is the per-unit form of Chao and Wilson~\cite{chao1987}, whose central result is that prices
+supporting efficient self-selection are expectations of spot prices for comparable service. Serving
+one more unit of class $k$ in state $\omega$ displaces capacity worth $\mu(\omega)$, so the expected
+social cost of a served unit is $b + \mathbb{E}[\mu \mid S_k]$; charging exactly this makes each
+buyer internalize the opportunity cost of the states in which she is served, and buyers with value
+$v$ self-select the class that maximizes $\mathbb{E}[(v-p_k)\mathbf{1}\{\omega\in S_k\}]$, which
+coincides with the planner's assignment. Monotonicity in~(a) follows because efficient rationing
+serves lower classes only in states where $\mu$ is below the threshold at which higher classes alone
+exhaust capacity. Part~(b) follows because the efficient scheduler serves a deferrable request at
+the minimum shadow price within its window and enlarging the window cannot raise the minimum.
+\emph{A fully expanded proof with an explicit rationing rule and finite class menu, following
+Wilson~\cite{wilson1989}, is deferred.}
+\end{proof}
+
+Proposition~\ref{prop:schedule} unifies the menu: batch is temporal deferral, flex is
+state-contingent deferral, and priority is insurance against curtailment. It also yields an
+identification statement: posted price ratios reveal ratios of conditional expectations of $\mu$,
+so a full menu such as OpenAI's (Standard, 2h, 8h, 24h, Fast) traces out the seller's implied
+distribution of the shadow price of capacity.
+
+\begin{remark}[Two kinds of premium tier]
+\label{rem:fast}
+``Priority'' tiers that move a request up the queue (xAI, Gemini, Bedrock) are Chao--Wilson priority
+classes. ``Fast'' tiers that raise tokens per second (Anthropic's fast mode, OpenAI's Fast and
+Ultrafast) are better modeled as a different serving technology in the sense of Crew and
+Kleindorfer~\cite{crew1976}: smaller batches or more parallelism per request lower tokens per
+GPU-second, so the efficient premium has a pure capacity-cost component,
+$\beta(\theta^{-1}-1)$ per token where $\theta < 1$ is relative throughput per GPU, in addition to
+any queue-priority component.
+\emph{Calibrating $\theta$ from serving benchmarks is left for future work.}
+\end{remark}
+
+\subsection{Prompt caching as storage}
+\label{sec:cache}
+
+A prompt prefix of $m$ tokens is requested repeatedly. Without a cache each request pays prefill
+cost $c_P$ per token (operating plus capacity cost of compute). With a cache, the first request
+writes the KV state; later requests within the time-to-live (TTL) $T$ read it at cost
+$c_R \ll c_P$ per token (memory bandwidth and interconnect) and each read refreshes the TTL, as
+in Anthropic's documented design~\cite{anthropic2026}. Holding the KV state costs $\sigma$ per
+token per unit time, the shadow price of the memory tier in which it resides. Suppose requests for
+the prefix arrive as a Poisson process with rate $a$.
+
+\begin{lemma}[Cache episodes]
+\label{lem:episodes}
+A cache episode begins with a write and ends at the first inter-arrival gap longer than $T$. The
+expected number of hits per episode is $e^{aT}-1$, the expected gap preceding a hit is
+\begin{equation*}
+g(T) = \frac{1}{a} - \frac{T e^{-aT}}{1-e^{-aT}},
+\end{equation*}
+and expected occupancy per episode is $(e^{aT}-1)g(T) + T$.
+\end{lemma}
+
+\begin{proposition}[Cost-reflective cache prices]
+\label{prop:cache}
+Write prices as multiples of the base input price $p_{\mathrm{in}}$: write multiplier $m_w$ and
+read multiplier $m_r$. Prices are cost-reflective (each event pays the expected resource cost it
+causes, and expected revenue per episode equals expected cost) when
+\begin{equation}
+\label{eq:cache}
+m_w\, p_{\mathrm{in}} = c_P + \sigma T,\qquad
+m_r\, p_{\mathrm{in}} = c_R + \sigma\, g(T).
+\end{equation}
+If $p_{\mathrm{in}} = c_P$, the write premium identifies the storage price,
+$\hat\sigma(T) = (m_w-1)p_{\mathrm{in}}/T$, and the read multiplier should rise with $T$ through
+$g(T)$. A buyer gains from caching after
+\begin{equation*}
+n^{*} = \frac{m_w-1}{1-m_r}
+\end{equation*}
+reads.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+The write incurs prefill plus the terminal occupancy $T$ after the last request; each hit incurs a
+read plus the occupancy since the previous request, which by Lemma~\ref{lem:episodes} has mean
+$g(T)$. Summing expected payments over an episode reproduces expected cost. The break-even count
+solves $(m_w-1) = n(1-m_r)$.
+\end{proof}
+
+With Anthropic's multipliers ($m_w = 1.25$ for 5 minutes, $2.0$ for 1 hour, $m_r = 0.1$),
+$n^{*} = 0.28$ and $1.1$, so caching pays after one and two reads respectively, matching the
+provider's own documentation~\cite{anthropic2026}. Caching connects to the peak-load framework in
+two ways. It is storage in the sense of Gravelle~\cite{gravelle1976}, but of intermediate work
+rather than final output. And memory is itself a peak-loaded capacity, because the same HBM holds
+the KV state of in-flight decode batches; the efficient $\sigma$ should therefore be higher at peak
+than off-peak, while all posted cache prices are time-invariant.
+
+\section{Efficiency analysis}
+\label{sec:efficiency}
+
+\subsection{Batch and deferral discounts}
+\label{sec:batcheff}
+
+By Corollary~\ref{cor:discount}, a 50\% batch discount is efficient if and only if
+$\hat\lambda = 0.5\, p_S - b$ equals the true off-peak shadow price of capacity. Because energy is a
+small share of GPU serving cost (a claim to be quantified; see~\secref{sec:agenda}),
+$b \ll 0.5 p_S$ and $\hat\lambda$ is a large fraction of the standard price. Three cases follow.
+
+\begin{itemize}
+\item \emph{Idle off-peak capacity} ($\lambda = 0$). The efficient batch price is $\approx b$.
+Observed discounts are too small, batch is over-priced, and too little work is shifted. This is the
+textbook firm peak.
+\item \emph{Scarce off-peak capacity because of internal or global demand} ($\lambda > 0$).
+Discounts near 50\% can be efficient. The test is whether $\hat\lambda$ matches the measured
+off-peak value of compute.
+\item \emph{Flat load} (valley fully filled). The efficient discount is zero
+(Proposition~\ref{prop:steinerv}(v)). A persistent 50\% discount would then be a markup
+differential, not a cost differential.
+\end{itemize}
+
+The near-uniformity of the 50\% figure across sellers with different fleets, demand profiles, and
+degrees of vertical integration is itself informative. Proposition~\ref{prop:steinerv} implies that
+efficient discounts should vary with each seller's load factor and off-peak opportunity cost;
+xAI's 20\% shows such variation exists, but a common round number is also what one expects from
+focal-point competition or rule-of-thumb versioning.
+
+\subsection{Priority and fast tiers}
+\label{sec:priorityeff}
+
+Under Proposition~\ref{prop:schedule}, a $2\times$ priority multiplier requires
+$\mathbb{E}[\mu \mid \Omega]$ for always-served traffic to exceed standard's conditional
+expectation by $p_S$. If standard traffic is rarely curtailed, the two conditional expectations are
+close and an efficient queue-priority premium would be small. Large premiums are more naturally
+explained by the throughput cost of fast serving configurations (the Crew--Kleindorfer technology
+channel), by screening on latency sensitivity, or by explicit rationing of a scarce priority pool
+(Gemini sets priority rate limits at $0.3\times$ of standard~\cite{google2026a}).
+
+\subsection{Cache prices}
+\label{sec:cacheeff}
+
+Table~\ref{tab:storage} applies Proposition~\ref{prop:cache} to posted prices. The implied storage
+price per token-hour falls by a factor of 3 (Anthropic) to 4 (OpenAI) as TTL lengthens, and differs
+by a factor of 6 across sellers at short TTLs. Cost-reflective pricing is consistent with this only
+if long-TTL entries migrate to cheaper memory (host DRAM or SSD) and short-TTL entries occupy
+scarce HBM. Two features are harder to rationalize on cost grounds. First, read prices do not vary
+with TTL, although Proposition~\ref{prop:cache} says each hit on a longer-lived cache extends
+occupancy by more. Second, read discounts have deepened ($0.025\times$ to $0.05\times$ on the
+newest Anthropic models, $0.05\times$ on gpt-6.2) while write premiums have not fallen, which looks
+like a shift of the margin from reads to writes, consistent with two-part pricing of a complementary
+storage service.
+
+\begin{table}[t]
+\centering
+\caption{Storage prices implied by cache write premiums (multiples of base input price per token-hour).}
+\label{tab:storage}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Seller and TTL & $m_w$ & TTL (hours) & $\hat\sigma/p_{\mathrm{in}}$ per hour \\
+\midrule
+Anthropic, 5 minutes & 1.25 & 0.083 & 3.00 \\
+Anthropic, 1 hour & 2.00 & 1 & 1.00 \\
+OpenAI, 30 minutes & 1.25 & 0.5 & 0.50 \\
+OpenAI, 12 hours & 2.50 & 12 & 0.125 \\
+Google Gemini 3.8 Flash (explicit fee) & n.a. & per hour & 0.67 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Alternative explanations}
+\label{sec:alternatives}
+
+\paragraph{Second-degree price discrimination.}
+Latency tolerance is private information correlated with willingness to pay. A Mussa--Rosen seller
+offers delay-differentiated versions and distorts the low version's quality downward~\cite{mussa1978}.
+If batch jobs could be served immediately at no cost, a 24 hour window is a damaged
+good~\cite{deneckere1996}, and Af\`eche~\cite{afeche2013} shows that revenue-maximizing queues may
+add strategic delay. The peak-load and screening explanations make different predictions about
+realized delay: under efficient deferral, batch completion times should be short when capacity is
+slack and long at peak; under damaged-goods screening, delay should be insensitive to load.
+
+\paragraph{Ramsey pricing of training costs.}
+Model training is a large common fixed cost $F$. Second-best (Ramsey--Boiteux) prices satisfy
+$(p_k - c_k)/p_k = \theta/\varepsilon_k$ with $\theta \in (0,1]$ ($\theta = 1$ is monopoly). Then
+\begin{equation*}
+\frac{p_B}{p_S}
+= \frac{c_B}{c_S}\cdot\frac{1-\theta/\varepsilon_S}{1-\theta/\varepsilon_B},
+\end{equation*}
+so an observed ratio of $0.5$ decomposes into a cost ratio and an elasticity ratio. Price ratios
+alone cannot separate them; cost-side information (Corollary~\ref{cor:discount}) or demand
+elasticities by tier are required.
+
+\paragraph{Competition and focal pricing.}
+Bedrock applies identical multipliers ($1.75$, $1.0$, $0.5$) across third-party models of very
+different sizes. Because both energy and capacity cost scale roughly with compute per token, the
+ratio $\beta/b$ may be similar across models, so uniform multipliers are not by themselves evidence
+against efficiency. They are, however, evidence that tiers are not priced from model-specific load
+profiles.
+
+\paragraph{Capacity rationing and rate limits.}
+Batch and flex tiers relax rate limits (OpenAI batch jobs do not count against per-model rate
+limits~\cite{openai2026a}). Part of the discount may compensate for non-price rationing of the
+standard tier, in the spirit of Visscher~\cite{visscher1973}.
+
+\section{Illustrative calibration}
+\label{sec:calibration}
+
+All parameters in this section are assumed for illustration. They are not estimates.
+
+We use 24 hourly periods, $b = 1$, linear interactive demand $P_t(x) = a_t - x$ with
+$a_t = 12\bigl[1 + 0.75\cos\bigl(2\pi(t-14)/24\bigr)\bigr]$, and linear batch demand
+$V'(Q) = 12 - Q/s_B$. We solve~\eqref{eq:welfare} numerically. In the base case
+($\beta = 5$, $s_B = 0.4$), introducing the batch tier raises efficient capacity from 7.25 to 9.40,
+batch fills the night-time valley (Figure~\ref{fig:dispatch}), and the efficient batch price is
+3.62 against a time-averaged interactive price of 6.00 and a quantity-weighted interactive price of
+7.32: an efficient discount of 40\% or 51\% depending on the reference price.
+Figure~\ref{fig:discount} shows that the efficient discount falls toward zero as batch demand grows
+and fills the valley, as Proposition~\ref{prop:steinerv}(v) predicts.
+
+\paragraph{The price of delay.}
+Using the base-case $\mu_t$, Proposition~\ref{prop:schedule}(b) gives efficient deferral prices
+relative to immediate service of 0.89, 0.65, and 0.60 for 2, 8, and 24 hour windows. Adding an
+assumed AR(1) shock to $\mu$ at 5 minute resolution (standard deviation 1, autocorrelation 0.8)
+gives 0.70, 0.37, and 0.22. OpenAI's posted menu is 0.70, 0.60, and 0.50~\cite{openai2026b}. The
+posted short-window discount matches the stochastic-congestion model, while the long-window
+discounts are closer to the diurnal model (Figure~\ref{fig:delay}). Neither single-source model
+fits; a model with both sources, or a screening wedge at short horizons, is needed. Estimating the
+volatility of $\mu$ from latency data is a priority task.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig1.pdf}
+\caption{Efficient dispatch and shadow prices in the base case (assumed parameters).}
+\label{fig:dispatch}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig2.pdf}
+\caption{Efficient batch discount as a function of batch demand scale for three
+capacity-to-operating-cost ratios (assumed parameters).}
+\label{fig:discount}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig3.pdf}
+\caption{Efficient price of delay under diurnal-only and diurnal-plus-stochastic shadow prices
+(assumed parameters) and OpenAI's posted menu (observed).}
+\label{fig:delay}
+\end{figure}
+
+\paragraph{Cache TTL pricing and the DeepSeek ratio.}
+Figure~\ref{fig:cache} plots posted write multipliers against TTL (observed data, no assumptions).
+Figure~\ref{fig:deepseek} plots the firm-peak Steiner ratio $1 + \beta/(w_P b)$ for DeepSeek's
+$w_P = 0.208$ against the posted ratio of 2. For any $\beta/b$ above 0.21 the firm-peak ratio
+exceeds 2, so the posted tariff implies a shifting peak; for example with $\beta/b = 5$ the implied
+off-peak shadow price is $\mu_O \approx 3.97b$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig4.pdf}
+\caption{Cache write price relative to base input price, by purchased cache lifetime (posted prices,
+6 December 2026).}
+\label{fig:cache}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig5.pdf}
+\caption{Efficient firm-peak price ratio for DeepSeek's peak window versus the posted 2:1 ratio.
+The cost ratio $\beta/b$ is assumed.}
+\label{fig:deepseek}
+\end{figure}
+
+\section{Empirical agenda}
+\label{sec:agenda}
+
+Testing efficiency requires measuring the right-hand sides of~\eqref{eq:batchtest},
+\eqref{eq:schedule}, and~\eqref{eq:cache}.
+
+\begin{enumerate}
+\item \emph{Cost shares.} Estimate $b$ and $\beta$ per token for representative GPU generations:
+hardware price and depreciation, data-center capex, power draw at realistic utilization, and
+electricity prices at data-center locations.
+\emph{Public TCO estimates and hardware specs should be marked as estimates.}
+\item \emph{Load curves.} Measure diurnal and weekly demand. Candidate sources: OpenRouter usage
+data (used by Demirer et al.~\cite{demirer2025}), provider status-page latency histories, and
+repeated timed probes of time-to-first-token and tokens per second across providers.
+\item \emph{Off-peak shadow price.} Hourly spot or marketplace GPU rental prices as a proxy for
+$\mu_t$; utilization disclosures; and natural experiments when a seller adds or removes capacity.
+\item \emph{Realized delay.} A low-cost field experiment: submit small batch and flex jobs at
+randomized times of day and record completion times. Efficient deferral predicts completion times
+that co-move with load; damaged-goods screening predicts load-insensitive delay.
+\item \emph{Elasticities by tier.} Use price changes (for example, Gemini 3.8 Flash doubling on
+1 January 2027, OpenAI renaming Priority to Fast on 30 July 2026 and winding down Flex) as events
+to estimate substitution between tiers.
+\item \emph{Price panel.} Build a dated panel of every tier multiplier from archived pricing pages
+to study convergence on the 50\% focal discount and the deepening of cache read discounts.
+\end{enumerate}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+LLM APIs have reinvented, in a few years, the menu that electricity regulators took decades to
+design: time-of-use prices, interruptible and priority contracts, and storage. Peak-load theory
+provides a disciplined benchmark for that menu. Its central lesson for this market is
+counterintuitive: if off-peak GPUs were idle, today's batch discounts would be too small, not too
+large. Whether they are efficient depends on the off-peak opportunity cost of compute, which for
+integrated labs is set by their own research demand, and on how much of the short-horizon delay
+discount reflects genuine stochastic congestion rather than screening. Cache prices, meanwhile, are
+prices for memory occupancy, and their steep decline with lifetime and time-invariance across the
+day are where cost-reflective pricing is most clearly incomplete. The empirical agenda above is
+designed to settle these questions with public and low-cost experimental data.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}

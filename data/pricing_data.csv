@@ -1,0 +1,28 @@
+provider,tier,multiplier,notes,example_model,source_url,accessed
+OpenAI,Batch,0.50,completes within 24 h,gpt-6.2-sol,https://platform.openai.com/docs/guides/batch,2026-12-06
+OpenAI,Background 2h,0.70,eligible newer models,gpt-6.2-sol,https://platform.openai.com/docs/pricing,2026-12-06
+OpenAI,Background 8h,0.60,eligible newer models,gpt-6.2-sol,https://platform.openai.com/docs/pricing,2026-12-06
+OpenAI,Flex,0.50,being wound down; not added to new models,,https://platform.openai.com/docs/pricing,2026-12-06
+OpenAI,Fast,2.00,renamed from Priority on 30 Jul 2026; $4.00 vs $2.00 input,gpt-6.2-sol,https://platform.openai.com/docs/pricing,2026-12-06
+OpenAI,Ultrafast,3.00,rising to 6.0 on 1 Mar 2027,gpt-6.2,https://platform.openai.com/docs/pricing,2026-12-06
+OpenAI,Cached input,0.05,$0.10 vs $2.00 input,gpt-6.2-sol,https://platform.openai.com/docs/pricing,2026-12-06
+OpenAI,Cache write 30m,1.25,$2.50 write,gpt-6.2-sol,https://platform.openai.com/docs/pricing,2026-12-06
+OpenAI,Cache write 12h,2.50,$5.00 write,gpt-6.2-sol,https://platform.openai.com/docs/pricing,2026-12-06
+Anthropic,Batch,0.50,stacks with cache multipliers,,https://docs.anthropic.com/en/docs/about-claude/pricing,2026-12-06
+Anthropic,Fast mode,2.00,up to 2.5x output tokens/s; not with Batch,,https://docs.anthropic.com/en/docs/about-claude/pricing,2026-12-06
+Anthropic,Cache write 5m,1.25,all models,,https://docs.anthropic.com/en/docs/about-claude/pricing,2026-12-06
+Anthropic,Cache write 1h,2.00,all models,,https://docs.anthropic.com/en/docs/about-claude/pricing,2026-12-06
+Anthropic,Cache hit,0.10,0.05 or 0.025 on some newer models; Sonnet 4.6 $0.30 vs $3.00,claude-sonnet-4.6,https://docs.anthropic.com/en/docs/about-claude/pricing,2026-12-06
+Google,Gemini Batch,0.50,,,https://ai.google.dev/gemini-api/docs/pricing,2026-12-06
+Google,Gemini Flex,0.50,1 to 15 min target; sheddable,,https://ai.google.dev/gemini-api/docs/flex-inference,2026-12-06
+Google,Gemini Priority,1.75,up to 2.0; non-sheddable; downgrade to Standard,,https://ai.google.dev/gemini-api/docs/priority-inference,2026-12-06
+Google,Gemini Cache read,0.05,to 0.10 depending on model; 3.8 Flash $0.075 read vs $0.75 input,gemini-3.8-flash,https://ai.google.dev/gemini-api/docs/pricing,2026-12-06
+Google,Gemini Cache storage,0.67,explicit $/MTok-hour; Flash $0.50/MTok-h vs $0.75 input = 0.67x per hour,gemini-3.8-flash,https://ai.google.dev/gemini-api/docs/pricing,2026-12-06
+xAI,Batch,0.80,20% off listed grok-4.x models,grok-4,https://docs.x.ai/docs/pricing,2026-12-06
+xAI,Priority,2.00,billed only if served at priority,,https://docs.x.ai/docs/models,2026-12-06
+xAI,Cached input,0.25,grok-4.7 $0.50 vs $2.00,grok-4.7,https://docs.x.ai/docs/pricing,2026-12-06
+DeepSeek,Off-peak,0.50,all token types; peak 01:00-04:00 and 06:00-10:00 UTC weekdays,,https://api-docs.deepseek.com/quick_start/pricing,2026-12-06
+DeepSeek,Cache hit,0.02,deepseek-flash $0.006 vs $0.30 peak,deepseek-flash,https://api-docs.deepseek.com/quick_start/pricing,2026-12-06
+AWS Bedrock,Priority,1.75,uniform across many third-party models,,https://aws.amazon.com/bedrock/pricing/,2026-12-06
+AWS Bedrock,Flex,0.50,uniform across many third-party models,,https://aws.amazon.com/bedrock/pricing/,2026-12-06
+AWS Bedrock,Batch,0.50,uniform across many third-party models,,https://aws.amazon.com/bedrock/pricing/,2026-12-06

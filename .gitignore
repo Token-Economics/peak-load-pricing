@@ -1,0 +1,21 @@
+# LaTeX build files
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+paper.pdf
+comment.cut
+dist/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Local source dump
+batchedcached-source.pdf
