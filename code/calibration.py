@@ -16,6 +16,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.optimize import minimize
 
+plt.rcParams.update({
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42,
+    "font.family": "serif",
+})
+
 ROOT = Path(__file__).resolve().parents[1]
 FIG = ROOT / "figures"
 GEN = ROOT / "generated"

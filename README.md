@@ -9,9 +9,9 @@ make paper   # PDF (also runs the illustrative calibration)
 make arxiv   # arxiv.zip (also rebuilds the PDF)
 ```
 
-**Author:** Parag Paul (RigAi / Token Economics)
+**Authors:** Parag Paul (RigAi / Token Economics), Saurabh Sarkar (Chicory AI / Token Economics)
 
-Companion papers: [Tokens as a Utility](https://github.com/Token-Economics/tokens-as-utility) · [The Language Tax](https://github.com/Token-Economics/language-tax)
+Companion papers: [Tokens as a Utility](https://osf.io/preprints/socarxiv/6jnq2_v1) · [The Language Tax](https://github.com/Token-Economics/language-tax)
 
 ## Claim in one line
 
@@ -53,4 +53,4 @@ Requires Python 3 with `numpy` and `matplotlib`, plus a LaTeX install (`latexmk`
 - [Bergemann, Bonatti, Smolin (EC 2025)](https://arxiv.org/abs/2502.07736): token pricing theory.
 - [Demirer, Fradkin, Tadelis, Peng](https://www.nber.org/papers/w34608): LLM market empirics.
 
-Questions: [parag@rigai.co](mailto:parag@rigai.co)
+Questions: [parag@rigai.co](mailto:parag@rigai.co), [sarkar@chicory.ai](mailto:sarkar@chicory.ai)

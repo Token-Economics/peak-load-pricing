@@ -50,7 +50,15 @@ Are the Discounts on Large Language Model APIs Efficient?}
   \country{USA}
 }
 
-\renewcommand{\shortauthors}{Paul}
+\author{Saurabh Sarkar}
+\email{sarkar@chicory.ai}
+\affiliation{%
+  \institution{Chicory AI / Token Economics}
+  \city{Seattle}
+  \country{USA}
+}
+
+\renewcommand{\shortauthors}{Paul and Sarkar}
 
 \acmConference[Working Paper]{Token Economics}{December 2026}{Seattle, USA}
 \acmYear{2026}
@@ -89,8 +97,8 @@ language models, cloud computing, prompt caching.
 JEL: D42, D47, L11, L86, L94}
 
 \begin{document}
-
-\settopmatter{printfolios=true}
+\raggedbottom
+\maketitle
 
 \section{Introduction}
 \label{sec:intro}
@@ -172,8 +180,10 @@ We are not aware of prior work that does all of the following:
 model, and
 (c) assembles a dated, sourced cross-provider dataset of tier multipliers.
 Recent economics of LLMs studies token allocation and pricing of model quality~\cite{bergemann2025}
-and documents market structure and price dispersion~\cite{demirer2025}; neither focuses on
-intertemporal capacity pricing. The systems literature studies the cost side in
+and documents market structure and price dispersion~\cite{demirer2025}.
+Our companion paper asks whether the billed token can support utility-style metering~\cite{paul2026tokens}.
+A second companion measures tokenizer incidence across languages~\cite{paul2026language}.
+None of those papers studies intertemporal capacity prices. The systems literature studies the cost side in
 detail~\cite{pope2022,kwon2023,zheng2023,agrawal2024,zhong2024} but not pricing.
 \emph{Limitations: literature positioning remains provisional pending a fuller systematic search.}
 
@@ -305,7 +315,9 @@ served immediately would be a damaged good.
 \paragraph{Economics and systems of LLM inference.}
 Bergemann et al.~\cite{bergemann2025} model token allocation, fine-tuning, and optimal pricing of
 LLMs; Demirer et al.~\cite{demirer2025} document prices, entry, and elasticities using OpenRouter
-and Azure data. The cost side draws on Pope et al.~\cite{pope2022}, Kwon et al.~\cite{kwon2023},
+and Azure data.
+Paul and Sarkar ask whether a token is a unit a commission could meter~\cite{paul2026tokens}
+and measure a language tax on that meter~\cite{paul2026language}. The cost side draws on Pope et al.~\cite{pope2022}, Kwon et al.~\cite{kwon2023},
 Zheng et al.~\cite{zheng2023}, Agrawal et al.~\cite{agrawal2024}, and Zhong et al.~\cite{zhong2024}.
 \emph{A fuller mapping to GPU capacity economics, data-center energy, and cloud pricing is left for
 revision.}

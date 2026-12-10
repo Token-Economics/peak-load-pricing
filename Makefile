@@ -1,24 +1,24 @@
 .PHONY: calibrate paper arxiv all clean
 
 PDF = peak-load-pricing.pdf
-PY ?= python
+PY ?= python3
 export PATH := $(HOME)/.local/bin:$(PATH)
 
 calibrate:
 	$(PY) code/calibration.py
 
 paper: calibrate
-	@if command -v latexmk > /dev/null 2>&1; then \
+	@if command -v tectonic > /dev/null 2>&1; then \
+		tectonic --keep-intermediates --keep-logs paper.tex; \
+	elif command -v latexmk > /dev/null 2>&1; then \
 		latexmk -pdf -interaction=nonstopmode paper.tex; \
 	elif command -v pdflatex > /dev/null 2>&1; then \
 		pdflatex -interaction=nonstopmode paper.tex; \
 		bibtex paper; \
 		pdflatex -interaction=nonstopmode paper.tex; \
 		pdflatex -interaction=nonstopmode paper.tex; \
-	elif command -v tectonic > /dev/null 2>&1; then \
-		tectonic --keep-intermediates --keep-logs paper.tex; \
 	else \
-		echo "Neither latexmk, pdflatex, nor tectonic found."; \
+		echo "Neither tectonic, latexmk, nor pdflatex found."; \
 		exit 1; \
 	fi
 	@test -f paper.pdf && cp -f paper.pdf $(PDF)
